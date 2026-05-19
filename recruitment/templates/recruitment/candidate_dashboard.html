@@ -1,0 +1,196 @@
+{% extends 'base.html' %}
+{% block title %}Candidate Dashboard — FairHire{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">My Dashboard</h1>
+        <p class="page-subtitle">Welcome back, {{ user.first_name|default:user.username }}</p>
+    </div>
+    <a href="{% url 'job_list' %}" class="btn btn-primary">Browse Open Jobs</a>
+</div>
+
+<!-- Stats -->
+<div class="stats-grid">
+    <div class="stat-card accent">
+        <div class="stat-label">Total Applied</div>
+        <div class="stat-value">{{ applications.count }}</div>
+    </div>
+    <div class="stat-card green">
+        <div class="stat-label">Shortlisted</div>
+        <div class="stat-value">{{ status_counts.shortlisted }}</div>
+    </div>
+    <div class="stat-card yellow">
+        <div class="stat-label">Interviews</div>
+        <div class="stat-value">{{ status_counts.interview }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Open Positions</div>
+        <div class="stat-value">{{ open_jobs_count }}</div>
+    </div>
+</div>
+
+<!-- Profile completeness alert -->
+{% if not profile_complete %}
+<div class="alert alert-warning" style="display:flex; align-items:center; justify-content:space-between;">
+    <span>⚠️ Your profile is incomplete. Add your skills and education to stand out.</span>
+    <a href="{% url 'candidate_profile' %}" class="btn btn-primary btn-sm">Complete Profile</a>
+</div>
+{% endif %}
+
+<!-- Resume Intelligence Card (Phase 3) -->
+<div class="card" style="margin-bottom:1.5rem;">
+    <div
+        style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem; margin-bottom:1rem;">
+        <div>
+            <h2 style="font-size:1.05rem; font-weight:700; margin:0;">🧠 Resume Intelligence</h2>
+            <p style="font-size:0.85rem; color:var(--text-secondary); margin:0.25rem 0 0;">
+                Auto-extract skills and experience from your uploaded resume.
+            </p>
+        </div>
+        {% if profile.resume %}
+        <form method="post" action="{% url 'parse_resume' %}" style="margin:0;">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-primary btn-sm">
+                {% if parse_result %}🔄 Re-parse Resume{% else %}✨ Parse Resume{% endif %}
+            </button>
+        </form>
+        {% else %}
+        <a href="{% url 'candidate_profile' %}" class="btn btn-secondary btn-sm">Upload Resume First</a>
+        {% endif %}
+    </div>
+
+    {% if parse_result %}
+    <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:1rem;">
+        <div>
+            <p
+                style="font-size:0.75rem; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:.05em; margin-bottom:0.4rem;">
+                Detected Skills</p>
+            {% if parse_result.parsed_skills_list %}
+            <div class="skill-tags">
+                {% for skill in parse_result.parsed_skills_list %}
+                <span class="skill-tag">{{ skill }}</span>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p style="color:var(--text-muted); font-size:0.88rem;">No skills detected — try a richer resume.</p>
+            {% endif %}
+        </div>
+        <div>
+            <p
+                style="font-size:0.75rem; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:.05em; margin-bottom:0.4rem;">
+                Experience</p>
+            <p style="font-size:1.1rem; font-weight:700; color:var(--primary);">
+                {% if parse_result.parsed_experience_years %}
+                {{ parse_result.parsed_experience_years }} yr{{ parse_result.parsed_experience_years|pluralize }}
+                {% else %}—{% endif %}
+            </p>
+        </div>
+        <div>
+            <p
+                style="font-size:0.75rem; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:.05em; margin-bottom:0.4rem;">
+                Education</p>
+            <p style="font-size:0.9rem; color:var(--text-secondary);">
+                {{ parse_result.parsed_education|default:"— not detected" }}
+            </p>
+        </div>
+    </div>
+    <p style="font-size:0.75rem; color:var(--text-muted); margin-top:0.75rem; margin-bottom:0;">
+        Last parsed: {{ parse_result.parsed_at|date:"M d, Y H:i" }}
+    </p>
+    {% else %}
+    <p style="color:var(--text-muted); font-size:0.9rem; margin:0;">
+        {% if profile.resume %}
+        Click <strong>Parse Resume</strong> to auto-extract your skills and experience.
+        {% else %}
+        Upload your resume in <a href="{% url 'candidate_profile' %}" style="color:var(--primary);">Edit Profile</a> to
+        unlock this feature.
+        {% endif %}
+    </p>
+    {% endif %}
+</div>
+
+<!-- Upcoming Interviews -->
+{% if upcoming_interviews %}
+<div class="card" style="margin-bottom:1.5rem;">
+    <h2 style="font-size:1.05rem; font-weight:700; margin:0 0 0.5rem 0;">📅 Upcoming Interviews</h2>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Job</th><th>Start</th><th>End</th><th>Calendar</th></tr></thead>
+            <tbody>
+            {% for iv in upcoming_interviews %}
+                <tr>
+                    <td>{{ iv.application.job.title }}</td>
+                    <td>{{ iv.start_time|date:"M d, Y H:i" }}</td>
+                    <td>{{ iv.end_time|date:"M d, Y H:i" }}</td>
+                    <td>
+                        <a class="btn btn-secondary btn-sm" href="{% url 'slot_ics' iv.pk %}">Download .ics</a>
+                        {% with st=iv.start_time|date:"Ymd\\THis\\Z" et=iv.end_time|date:"Ymd\\THis\\Z" subj='Interview: '|add:iv.application.job.title details='See details in FairHire' %}
+                        <a class="btn btn-secondary btn-sm" target="_blank"
+                           href="https://www.google.com/calendar/render?action=TEMPLATE&text={{ subj|urlencode }}&dates={{ st }}%2F{{ et }}&details={{ details|urlencode }}">
+                           Google
+                        </a>
+                        <a class="btn btn-secondary btn-sm" target="_blank"
+                           href="https://outlook.live.com/calendar/0/deeplink/compose?path=/calendar/action/compose&rru=addevent&startdt={{ st }}&enddt={{ et }}&subject={{ subj|urlencode }}">
+                           Outlook
+                        </a>
+                        {% endwith %}
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+
+<h2 style="font-size:1.1rem; font-weight:600; margin-bottom:1rem;">Recent Applications</h2>
+
+{% if applications %}
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th>Job Title</th>
+                <th>Company</th>
+                <th>Applied On</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for app in applications|slice:":10" %}
+            <tr>
+                <td>
+                    <a href="{% url 'job_detail' app.job.pk %}"
+                        style="font-weight:600; color:var(--primary); text-decoration:none;">{{ app.job.title }}</a>
+                </td>
+                <td style="color:var(--text-secondary);">
+                    {% if app.job.posted_by.hr_profile.company_name %}
+                    {{ app.job.posted_by.hr_profile.company_name }}
+                    {% else %}
+                    {{ app.job.posted_by.username }}
+                    {% endif %}
+                </td>
+                <td style="color:var(--text-muted); font-size:0.88rem;">{{ app.applied_at|date:"M d, Y" }}</td>
+                <td><span class="badge badge-{{ app.status }}">{{ app.get_status_display }}</span></td>
+                <td><a href="{% url 'job_detail' app.job.pk %}" class="btn btn-secondary btn-sm">View</a></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% if applications.count > 10 %}
+<p style="text-align:right; margin-top:0.75rem;"><a href="{% url 'my_applications' %}"
+        style="color:var(--primary);">View all {{ applications.count }} applications →</a></p>
+{% endif %}
+{% else %}
+<div class="empty-state card">
+    <div style="font-size:3rem; margin-bottom:1rem;">🔍</div>
+    <h3>No applications yet</h3>
+    <p style="margin-bottom:1.5rem;">Browse open jobs and start applying!</p>
+    <a href="{% url 'job_list' %}" class="btn btn-primary">Browse Jobs</a>
+</div>
+{% endif %}
+{% endblock %}

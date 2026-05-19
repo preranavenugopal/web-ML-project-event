@@ -1,0 +1,297 @@
+{% extends 'base.html' %}
+{% block title %}{{ action }} Job Posting — FairHire{% endblock %}
+
+{% block content %}
+<div style="max-width:820px;">
+    <div class="page-header">
+        <h1 class="page-title">{{ action }} Job Posting</h1>
+        {% if job %}<a href="{% url 'job_detail' job.pk %}" class="btn btn-secondary">View Posting</a>{% endif %}
+    </div>
+
+    <div class="card">
+        <form method="post" novalidate>
+            {% csrf_token %}
+
+            <div class="form-group">
+                <label for="{{ form.title.id_for_label }}">{{ form.title.label }}</label>
+                {{ form.title }}
+                {% if form.title.errors %}
+                <ul class="errorlist">
+                    {% for e in form.title.errors %}<li>{{ e }}</li>{% endfor %}
+                </ul>
+                {% endif %}
+            </div>
+
+            <div class="form-group">
+                <label for="{{ form.description.id_for_label }}">{{ form.description.label }}</label>
+                {{ form.description }}
+                {% if form.description.errors %}
+                <ul class="errorlist">
+                    {% for e in form.description.errors %}<li>{{ e }}</li>{% endfor %}
+                </ul>
+                {% endif %}
+            </div>
+
+            <div class="form-group">
+                <label for="{{ form.required_skills.id_for_label }}">{{ form.required_skills.label }}</label>
+                {{ form.required_skills }}
+                <p class="helptext">{{ form.required_skills.help_text }}</p>
+                {% if form.required_skills.errors %}
+                <ul class="errorlist">
+                    {% for e in form.required_skills.errors %}<li>{{ e }}</li>{% endfor %}
+                </ul>
+                {% endif %}
+                
+                <!-- Role-based Skill Presets -->
+                <div style="margin-top:0.75rem;">
+                    <label style="display:block; font-weight:600; margin-bottom:0.25rem;">Skill Presets (optional)</label>
+                    <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+                        <select id="skill-preset-select" class="form-select" style="min-width:220px;">
+                            <option value="">Choose a role preset…</option>
+                            <option value="frontend">Frontend</option>
+                            <option value="backend">Backend</option>
+                            <option value="ml">Machine Learning</option>
+                            <option value="data">Data Engineering</option>
+                            <option value="devops">DevOps</option>
+                            <option value="mobile">Mobile</option>
+                            <option value="fullstack">Full Stack</option>
+                        </select>
+                        <button type="button" id="add-selected-skills" class="btn btn-secondary btn-sm" disabled>Add Selected Skills</button>
+                        <button type="button" id="clear-selected-skills" class="btn btn-secondary btn-sm" disabled>Clear Selected</button>
+                    </div>
+                    <div id="preset-skill-list" style="margin-top:0.5rem; display:none; padding:0.6rem; border:1px solid var(--border,#e5e7eb); border-radius:8px; background:#f9fafb;">
+                        <!-- checkboxes injected here -->
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Location</label>{{ form.location }}
+                </div>
+                <div class="form-group">
+                    <label>Work Mode</label>{{ form.location_type }}
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label>{{ form.salary_min.label }}</label>{{ form.salary_min }}
+                </div>
+                <div class="form-group">
+                    <label>{{ form.salary_max.label }}</label>{{ form.salary_max }}
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Application Deadline</label>{{ form.deadline }}
+                </div>
+                <div class="form-group">
+                    <label>Status</label>{{ form.status }}
+                </div>
+            </div>
+
+            <!-- ── Bias / Hiring Criteria ── -->
+            <hr style="margin:1.5rem 0; border-color:var(--border-color,#e5e7eb);">
+
+            <div style="margin-bottom:0.75rem;">
+                <h2 style="font-size:1rem; font-weight:700; margin-bottom:0.2rem;">⚡ Hiring Criteria (Bias Rules)</h2>
+                <p style="font-size:0.83rem; color:var(--text-secondary,#6b7280); margin:0;">
+                    Define rules the Bias Agent uses to evaluate applicants.
+                    Results (✅ / ❌) appear on the Applicant List — HR eyes only.
+                </p>
+            </div>
+
+            <div id="bias-gender-warn"
+                style="display:none; background:#fff7ed; border:1px solid #fb923c; border-radius:8px; padding:0.65rem 0.9rem; font-size:0.82rem; color:#c2410c; margin-bottom:0.75rem;">
+                ⚠️ <strong>Note:</strong> Gender-based criteria may be legally sensitive. Use only for documented
+                diversity programmes.
+            </div>
+
+            {{ bias_formset.management_form }}
+
+            <!-- Column headers -->
+            <div
+                style="display:grid; grid-template-columns:180px 1fr 1fr 80px; gap:0.5rem; padding:0 0.6rem; margin-bottom:0.3rem;">
+                <span
+                    style="font-size:0.75rem; font-weight:600; color:var(--text-muted,#9ca3af); text-transform:uppercase;">Rule
+                    Type</span>
+                <span
+                    style="font-size:0.75rem; font-weight:600; color:var(--text-muted,#9ca3af); text-transform:uppercase;">Value</span>
+                <span
+                    style="font-size:0.75rem; font-weight:600; color:var(--text-muted,#9ca3af); text-transform:uppercase;">Label
+                    (optional)</span>
+                <span
+                    style="font-size:0.75rem; font-weight:600; color:var(--text-muted,#9ca3af); text-transform:uppercase;">Remove</span>
+            </div>
+
+            <div id="bias-formset-container">
+                {% for bf in bias_formset %}
+                <div class="bias-row"
+                    style="display:grid; grid-template-columns:180px 1fr 1fr 80px; gap:0.5rem; align-items:center; padding:0.5rem 0.6rem; background:var(--bg-secondary,#f9fafb); border-radius:8px; margin-bottom:0.4rem;">
+                    {{ bf.id }}
+                    <div>{{ bf.criterion }}{% if bf.criterion.errors %}<p
+                            style="color:#ef4444;font-size:0.78rem;margin:0;">{{ bf.criterion.errors }}</p>{% endif %}
+                    </div>
+                    <div>{{ bf.value }}{% if bf.value.errors %}<p style="color:#ef4444;font-size:0.78rem;margin:0;">{{ bf.value.errors }}</p>{% endif %}</div>
+                    <div>{{ bf.description }}</div>
+                    <label
+                        style="display:flex;align-items:center;gap:0.3rem;font-size:0.8rem;color:var(--text-muted,#9ca3af);">
+                        {{ bf.DELETE }} Delete
+                    </label>
+                </div>
+                {% endfor %}
+            </div>
+
+            <button type="button" id="add-bias-row" class="btn btn-secondary btn-sm" style="margin:0.5rem 0 1rem;">
+                + Add Criterion
+            </button>
+
+            <div style="display:flex; gap:0.75rem; margin-top:0.75rem;">
+                <button type="submit" class="btn btn-primary">{{ action }} Job Posting</button>
+                <a href="{% url 'hr_dashboard' %}" class="btn btn-secondary">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    (function () {
+        var container = document.getElementById('bias-formset-container');
+        var addBtn = document.getElementById('add-bias-row');
+        var totalForms = document.getElementById('id_bias_criteria-TOTAL_FORMS');
+        var warning = document.getElementById('bias-gender-warn');
+        var presetSelect = document.getElementById('skill-preset-select');
+        var presetList = document.getElementById('preset-skill-list');
+        var addSelectedBtn = document.getElementById('add-selected-skills');
+        var clearSelectedBtn = document.getElementById('clear-selected-skills');
+        var reqSkillsInput = document.getElementById('id_required_skills');
+
+        if (!addBtn || !container || !totalForms) return;
+
+        addBtn.addEventListener('click', function () {
+            var rows = container.querySelectorAll('.bias-row');
+            var lastRow = rows[rows.length - 1];
+            var newRow = lastRow.cloneNode(true);
+            var idx = parseInt(totalForms.value, 10);
+
+            // Re-index all name/id attributes
+            ['name', 'id', 'for'].forEach(function (attr) {
+                newRow.querySelectorAll('[' + attr + ']').forEach(function (el) {
+                    el.setAttribute(attr, el.getAttribute(attr).replace(/bias_criteria-\d+-/, 'bias_criteria-' + idx + '-'));
+                });
+            });
+
+            // Clear values
+            newRow.querySelectorAll('input[type=text], input[type=number]').forEach(function (el) { el.value = ''; });
+            newRow.querySelectorAll('select').forEach(function (el) { el.selectedIndex = 0; });
+            newRow.querySelectorAll('input[type=checkbox]').forEach(function (el) { el.checked = false; });
+            newRow.querySelectorAll('input[type=hidden]').forEach(function (el) {
+                if (el.name.endsWith('-id')) el.value = '';
+            });
+            // Clear any inline error messages
+            newRow.querySelectorAll('p').forEach(function (p) { p.remove(); });
+
+            container.appendChild(newRow);
+            totalForms.value = idx + 1;
+            bindGenderWarn();
+        });
+
+        function bindGenderWarn() {
+            document.querySelectorAll('.bias-criterion-select').forEach(function (sel) {
+                sel.addEventListener('change', checkGender);
+            });
+        }
+        function checkGender() {
+            var hasGender = Array.from(document.querySelectorAll('.bias-criterion-select')).some(function (s) {
+                return s.value === 'gender';
+            });
+            if (warning) warning.style.display = hasGender ? 'block' : 'none';
+        }
+        bindGenderWarn();
+
+        // ── Role-based Skill Presets ───────────────────────────────────────
+        var SKILL_PRESETS = {
+            frontend: ['HTML', 'CSS', 'JavaScript', 'TypeScript', 'React', 'Redux', 'Vue', 'Angular', 'Webpack'],
+            backend: ['Python', 'Django', 'REST', 'FastAPI', 'PostgreSQL', 'MySQL', 'Redis', 'Docker', 'Celery'],
+            ml: ['Python', 'NumPy', 'Pandas', 'scikit-learn', 'TensorFlow', 'PyTorch', 'NLP'],
+            data: ['SQL', 'Data Modeling', 'ETL', 'Airflow', 'Spark', 'Kafka', 'dbt'],
+            devops: ['Linux', 'Docker', 'Kubernetes', 'Terraform', 'CI/CD', 'AWS', 'NGINX'],
+            mobile: ['Android', 'Kotlin', 'Swift', 'Flutter', 'React Native'],
+            fullstack: ['JavaScript', 'TypeScript', 'React', 'Node.js', 'Express', 'PostgreSQL', 'Docker']
+        };
+
+        function renderPresetSkills(role) {
+            presetList.innerHTML = '';
+            if (!role || !SKILL_PRESETS[role]) {
+                presetList.style.display = 'none';
+                addSelectedBtn.disabled = true;
+                clearSelectedBtn.disabled = true;
+                return;
+            }
+            var skills = SKILL_PRESETS[role];
+            var frag = document.createDocumentFragment();
+            skills.forEach(function (skill, idx) {
+                var id = 'preset-skill-' + idx;
+                var label = document.createElement('label');
+                label.setAttribute('for', id);
+                label.style.display = 'inline-flex';
+                label.style.alignItems = 'center';
+                label.style.gap = '0.35rem';
+                label.style.margin = '0.25rem 0.5rem 0.25rem 0';
+                var cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.id = id;
+                cb.value = skill;
+                label.appendChild(cb);
+                var span = document.createElement('span');
+                span.textContent = skill;
+                label.appendChild(span);
+                frag.appendChild(label);
+            });
+            presetList.appendChild(frag);
+            presetList.style.display = 'block';
+            addSelectedBtn.disabled = false;
+            clearSelectedBtn.disabled = false;
+        }
+
+        if (presetSelect) {
+            presetSelect.addEventListener('change', function () {
+                renderPresetSkills(this.value);
+            });
+        }
+
+        function dedupeCSV(values) {
+            var seen = new Set();
+            var out = [];
+            values.forEach(function (v) {
+                var norm = v.trim().toLowerCase();
+                if (norm && !seen.has(norm)) {
+                    seen.add(norm);
+                    // Preserve original casing of first occurrence
+                    out.push(v.trim());
+                }
+            });
+            return out;
+        }
+
+        if (addSelectedBtn && reqSkillsInput) {
+            addSelectedBtn.addEventListener('click', function () {
+                var selected = Array.from(presetList.querySelectorAll('input[type=checkbox]:checked')).map(function (cb) {
+                    return cb.value;
+                });
+                var existing = (reqSkillsInput.value || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+                var merged = dedupeCSV(existing.concat(selected));
+                reqSkillsInput.value = merged.join(', ');
+            });
+        }
+
+        if (clearSelectedBtn) {
+            clearSelectedBtn.addEventListener('click', function () {
+                presetList.querySelectorAll('input[type=checkbox]').forEach(function (cb) { cb.checked = false; });
+            });
+        }
+    })();
+</script>
+{% endblock %}
